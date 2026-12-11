@@ -5,7 +5,7 @@ from calendar import monthrange
 from io import StringIO
 import os, time
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Response, Header
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text, func, and_
@@ -20,6 +20,7 @@ from app.schemas import (
     ModelCreate, ModelUpdate, ModelOut, ModelTestRequest, ModelTestOut, HealthOut
 )
 from app.security import encrypt_secret, decrypt_secret, require_admin
+from app.routing import route_chat_completion, verify_router_bearer
 
 load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -271,3 +272,14 @@ def export_env(db:Session=Depends(get_db)):
                 f"{x}_RETRIES={k.retry_count}",f"{x}_JSON_MODE={str(k.json_mode).lower()}",
                 f"{x}_MAX_TOKENS_FIELD={k.max_tokens_field}",f"{x}_PRIORITY={k.priority}",f"{x}_WEIGHT={k.weight}"]
     return PlainTextResponse("\n".join(lines)+"\n",headers={"Content-Disposition":"attachment; filename=my-ai-router-config.env"})
+
+
+@app.post("/v1/chat/completions")
+def routed_chat_completion(
+    payload: dict,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """OpenAI-compatible local chat endpoint with quota-aware key selection."""
+    verify_router_bearer(authorization)
+    return route_chat_completion(payload, db)
