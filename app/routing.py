@@ -195,6 +195,8 @@ def route_chat_completion(body: dict, db):
         raise HTTPException(status_code=429, detail=detail)
 
     attempted = set()
+    busy_keys = 0
+    provider_attempts = 0
     last_error = None
     while candidates:
         available = [item for item in candidates if item["key"].id not in attempted]
@@ -204,6 +206,7 @@ def route_chat_completion(body: dict, db):
         key, provider, model = chosen["key"], chosen["provider"], chosen["model"]
         attempted.add(key.id)
         if not _acquire(key.id, key.max_concurrent):
+            busy_keys += 1
             last_error = "Key reached its concurrent request limit"
             continue
 
@@ -217,7 +220,8 @@ def route_chat_completion(body: dict, db):
             }
             kwargs["model"] = _provider_model_name(provider, model.model_id)
             kwargs["messages"] = messages
-            output_limit = key.max_output_tokens or model.max_tokens
+            caps = [int(value) for value in (key.max_output_tokens, model.max_tokens) if value]
+            output_limit = min(caps) if caps else None
             requested = body.get("max_tokens", body.get("max_completion_tokens"))
             if requested:
                 output_limit = min(int(requested), output_limit) if output_limit else int(requested)
@@ -235,6 +239,7 @@ def route_chat_completion(body: dict, db):
             attempts = max(1, min(int(key.retry_count or 0) + 1, 4))
             for attempt in range(attempts):
                 started = time.perf_counter()
+                provider_attempts += 1
                 try:
                     result = litellm.completion(**kwargs)
                     latency = int((time.perf_counter() - started) * 1000)
@@ -274,6 +279,8 @@ def route_chat_completion(body: dict, db):
         finally:
             _release(key.id)
 
+    if provider_attempts == 0 and busy_keys:
+        raise HTTPException(status_code=429, detail="All eligible API keys are currently at their concurrency limits.")
     raise HTTPException(
         status_code=502,
         detail="All eligible API keys failed. " + (last_error or "No provider response was received."),
