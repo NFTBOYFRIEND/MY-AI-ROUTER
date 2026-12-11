@@ -1,0 +1,12 @@
+model_list:
+  - model_name: groq-gpt-oss-120b
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+
+general_settings:
+  master_key: os.environ/ROUTER_MASTER_KEY
+
+litellm_settings:
+  drop_params: true
+  set_verbose: false
