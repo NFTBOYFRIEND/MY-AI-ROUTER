@@ -24,7 +24,7 @@ Token admission is approximate: serialized message characters divided by four. A
 Start FastAPI, then run this in PowerShell. Replace the model ID with one registered in the dashboard. Do not paste a real key into source code or commit it.
 
 ```powershell
-$headers = @{ Authorization = "Bearer $env:ROUTER_MASTER_KEY"; "Content-Type" = "application/json" }
+$routerKeyLine = Get-Content .env | Where-Object { $_ -match "^ROUTER_MASTER_KEY=" } | Select-Object -First 1`n$routerKey = ($routerKeyLine -replace "^ROUTER_MASTER_KEY=", "").Trim().Trim("\`"").Trim("\u0027")`n$headers = @{ Authorization = "Bearer $routerKey"; "Content-Type" = "application/json" }
 $body = @{ model = "YOUR_REGISTERED_MODEL_ID"; messages = @(@{ role = "user"; content = "Reply with: intelligent routing works" }); max_tokens = 64 } | ConvertTo-Json -Depth 10
 Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/v1/chat/completions" -Headers $headers -Body $body
 ```
