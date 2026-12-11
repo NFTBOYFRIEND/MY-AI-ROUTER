@@ -254,12 +254,6 @@ def route_chat_completion(body: dict, db):
                     else:
                         response = dict(result)
                     response["model"] = model.model_id
-                    response["router"] = {
-                        "provider": provider.name,
-                        "key_label": key.label,
-                        "key_id": key.id,
-                        "attempted_keys": len(attempted),
-                    }
                     return response
                 except Exception as exc:
                     latency = int((time.perf_counter() - started) * 1000)
@@ -275,6 +269,7 @@ def route_chat_completion(body: dict, db):
                         break
                     time.sleep(min(float(key.retry_delay_seconds or 0), 3.0))
         except Exception as exc:
+            db.rollback()
             last_error = str(exc).replace(locals().get("secret", ""), "[REDACTED]")[:700]
         finally:
             _release(key.id)
